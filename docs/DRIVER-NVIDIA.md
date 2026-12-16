@@ -140,3 +140,28 @@ Rascunho, em inglês, sem dados pessoais:
 > 30 s.
 >
 > nvidia-bug-report.log.gz attached.
+
+# Imagens pretas com o driver da NVIDIA
+
+Com o driver da NVIDIA, as imagens que o motor pinta pela placa saem como quadrados pretos: o
+logo e os ícones dos sites da página inicial, e as imagens das páginas. O texto, os fundos e os
+degradês saem certos. Visto numa GeForce GTX 1080 com o driver 550.163.01 (Debian 13, Glove
+0.15.138, WPE WebKit 2.54.3).
+
+O que foi testado, com uma cópia da página inicial:
+
+| Variante | Imagens |
+|---|---|
+| Como era (Skia pela placa) | pretas |
+| `WEBKIT_SKIA_GPU_PAINTING_THREADS=0` | pretas |
+| `img{image-rendering:pixelated}` | pretas |
+| `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` | certas |
+
+Numa janela recém-aberta, uma imagem ampliada às vezes sai certa; reduzida (o logo de 224 px
+mostrado em 112, os ícones em 30 e 18 px), sai preta.
+
+**O que a Jangada faz (2.3.5):** quando a placa que desenha (`/dev/dri/renderD128`, ou o nó do
+`DRI_PRIME`) usa o driver `nvidia`, a Jangada liga `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` antes de
+o motor nascer (`nvidia_paints`, em `src/main.rs`). A página é pintada pelo processador; a placa
+continua mostrando os quadros (DMA-BUF). `JANGADA_NVIDIA_GPU_PAINT=1` volta à pintura pela placa,
+para conferir um driver novo.

@@ -4615,6 +4615,16 @@ fn motor_do_pacote(maps: &str) -> bool {
         .any(|caminho| caminho.starts_with(MOTOR_LIB) && (caminho.contains("libwebkitgtk-6.0.so") || caminho.contains("libWPEWebKit-2.0.so")))
 }
 
+
+/// Does the video card that draws (the first render node, the one the compositors pick
+/// without DRI_PRIME) run the NVIDIA driver?
+fn nvidia_paints() -> bool {
+    let node = std::env::var("DRI_PRIME").ok().filter(|v| v.starts_with("/dev/dri/")).unwrap_or_else(|| "/dev/dri/renderD128".to_string());
+    let name = std::path::Path::new(&node).file_name().map(|n| n.to_owned()).unwrap_or_default();
+    let driver = std::path::Path::new("/sys/class/drm").join(name).join("device/driver");
+    std::fs::read_link(driver).ok().and_then(|d| d.file_name().map(|n| n.to_string_lossy().into_owned())).is_some_and(|d| d == "nvidia")
+}
+
 fn main() -> std::process::ExitCode {
     // The engine processes inherit the open files limit of this one (see
     // `limite_de_arquivos`): raise it before any of them starts.
@@ -4652,7 +4662,13 @@ fn main() -> std::process::ExitCode {
     unsafe { std::env::set_var("GLOVE_DEFAULT_MALLOC", "1") };
     // JANGADA_CPU_PAINT=1: the page is painted by the processor (the engine paints on the
     // video card by default, faster).
-    if std::env::var_os("JANGADA_CPU_PAINT").is_some() && std::env::var_os("WEBKIT_SKIA_ENABLE_CPU_RENDERING").is_none() {
+    // With the NVIDIA driver, the images the engine paints on the video card come out as
+    // black squares (the logo and the site icons of the start page, the images of every
+    // page; seen with a GTX 1080 and driver 550): there the page is painted by the processor,
+    // and the video card still puts it on the screen. JANGADA_NVIDIA_GPU_PAINT=1 goes back
+    // (to try a new driver).
+    let nvidia = nvidia_paints() && std::env::var_os("JANGADA_NVIDIA_GPU_PAINT").is_none();
+    if (std::env::var_os("JANGADA_CPU_PAINT").is_some() || nvidia) && std::env::var_os("WEBKIT_SKIA_ENABLE_CPU_RENDERING").is_none() {
         unsafe { std::env::set_var("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1") };
     }
     if let (Some(a), Some(dir)) = (std::env::args().nth(1), std::env::args().nth(2)) {
